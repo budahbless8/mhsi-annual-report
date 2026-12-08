@@ -79,6 +79,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .single .pg.in{animation:in var(--flip) ease-out;z-index:2}
 @keyframes out{to{transform:rotateY(-95deg);filter:brightness(.6)}}
 @keyframes in{from{transform:rotateY(-95deg);filter:brightness(.6)}}
+.single{touch-action:none}
+.curl-single{left:-100%;width:200%}
+.single.curling .pg{visibility:hidden}
 .mode-single .book{display:none}.mode-single .single{display:block}
 
 .nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;
@@ -320,26 +323,35 @@ function go(p, animate) {
   cur = turned === 0 ? 1 : 2 * turned;
   ui();
 }
-function next() { if (busy) return; singleMode ? go(cur + 1) : go(turned * 2 + 2 > N ? N : turned * 2 + 2); }
-function prev() { if (busy) return; singleMode ? go(cur - 1) : go(turned <= 1 ? 1 : turned * 2 - 2); }
+function next() { if (busy) return; if (curl && curl.mode === "hover") endCurl(); curlNext(); }
+function prev() { if (busy) return; if (curl && curl.mode === "hover") endCurl(); curlPrev(); }
 
-/* ---------- corner curl (drag the bottom corners) ---------- */
+/* ---------- page curl: drag corners (mouse) or drag anywhere on a page (touch), in book and single-page views ---------- */
 const imgCache = {};
 function pimg(p) { if (p < 1 || p > N) return null; if (!imgCache[p]) { const im = new Image(); im.src = src(p); imgCache[p] = im; } return imgCache[p]; }
-const cv = document.createElement("canvas"); cv.className = "curl"; book.appendChild(cv);
-const cx = cv.getContext("2d");
+const cvBook = document.createElement("canvas"); cvBook.className = "curl"; book.appendChild(cvBook);
+const cvSingle = document.createElement("canvas"); cvSingle.className = "curl curl-single"; single.appendChild(cvSingle);
+let cv = cvBook, cx = cv.getContext("2d");
 let curl = null, suppressClick = false, curlTouch = false;
 function dims() { const cs = getComputedStyle(document.documentElement); return { pw: parseFloat(cs.getPropertyValue("--pw")), ph: parseFloat(cs.getPropertyValue("--ph")) }; }
-function toLocal(e) {
-  const r = book.getBoundingClientRect(), { ph } = dims();
+/* pointer -> local coords: x measured from the spine (book) or the page's left edge (single), y from the top */
+function toLocal(e, el, originX) {
+  const r = el.getBoundingClientRect(), { ph } = dims();
   const vx = e.clientX - (r.left + r.width / 2), vy = e.clientY - (r.top + r.height / 2), a = -bookRot * Math.PI / 180;
-  return { x: vx * Math.cos(a) - vy * Math.sin(a), y: vx * Math.sin(a) + vy * Math.cos(a) + ph / 2 };
+  return { x: vx * Math.cos(a) - vy * Math.sin(a) + originX, y: vx * Math.sin(a) + vy * Math.cos(a) + ph / 2 };
 }
 function cornerSide(P) {
   const { pw, ph } = dims(), k = Math.max(50, pw * .16);
   if (P.y < ph - k || P.y > ph + 12) return 0;
   if (P.x > pw - k && P.x <= pw + 12 && 2 * turned + 1 <= N) return 1;
   if (P.x < -pw + k && P.x >= -pw - 12 && turned > 0) return -1;
+  return 0;
+}
+function pageSide(P) {
+  const { pw, ph } = dims();
+  if (P.y < 0 || P.y > ph) return 0;
+  if (P.x > 0 && P.x <= pw && 2 * turned + 1 <= N) return 1;
+  if (P.x < 0 && P.x >= -pw && turned > 0) return -1;
   return 0;
 }
 function constrain(M) {
@@ -361,15 +373,19 @@ function clipPoly(poly, F, n, pos) {
   return out;
 }
 function path(poly) { cx.beginPath(); poly.forEach((P, i) => i ? cx.lineTo(P.x, P.y) : cx.moveTo(P.x, P.y)); cx.closePath(); }
-function drawPage(p, side) {
+function drawImg(p, x0, alpha) {
+  const { pw, ph } = dims(), im = pimg(p);
+  if (!(im && im.complete && im.naturalWidth)) return;
+  const r = rotOf(p); cx.save(); cx.globalAlpha = alpha; cx.translate(x0 + pw / 2, ph / 2);
+  if (r) { cx.rotate(r * Math.PI / 180); if (r % 180) cx.scale(RATIO, RATIO); }
+  cx.drawImage(im, -pw / 2, -ph / 2, pw, ph); cx.restore();
+}
+function drawPage(p, side, paper) {
   if (p < 1 || p > N) return;
-  const { pw, ph } = dims(), x0 = side > 0 ? 0 : -pw, im = pimg(p);
+  const { pw, ph } = dims(), x0 = side > 0 ? 0 : -pw;
   cx.fillStyle = "#fff"; cx.fillRect(x0, 0, pw, ph);
-  if (im && im.complete && im.naturalWidth) {
-    const r = rotOf(p); cx.save(); cx.translate(x0 + pw / 2, ph / 2);
-    if (r) { cx.rotate(r * Math.PI / 180); if (r % 180) cx.scale(RATIO, RATIO); }
-    cx.drawImage(im, -pw / 2, -ph / 2, pw, ph); cx.restore();
-  }
+  drawImg(p, x0, paper ? .1 : 1);
+  if (curl && curl.single && !paper) return;
   const g = cx.createLinearGradient(0, 0, side * pw * .12, 0);
   g.addColorStop(0, "rgba(0,0,0,.22)"); g.addColorStop(.4, "rgba(0,0,0,.04)"); g.addColorStop(1, "rgba(0,0,0,0)");
   cx.fillStyle = g; cx.fillRect(x0, 0, pw, ph);
@@ -383,8 +399,7 @@ function render() {
   const { pw, ph } = dims(), dpr = window.devicePixelRatio || 1, W = 2 * pw;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(ph * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(ph * dpr); }
   cx.setTransform(dpr, 0, 0, dpr, pw * dpr, 0); cx.clearRect(-pw, 0, W, ph);
-  const s = curl.s, M = curl.M, t = turned, C = { x: s * pw, y: ph };
-  const pg = s > 0 ? { stat: 2 * t, under: 2 * t + 3, cur: 2 * t + 1, back: 2 * t + 2 } : { stat: 2 * t + 1, under: 2 * t - 2, cur: 2 * t, back: 2 * t - 1 };
+  const s = curl.s, M = curl.M, pg = curl.pg, C = { x: s * pw, y: ph };
   drawPage(pg.stat, -s);
   const rect = s > 0 ? [{ x: 0, y: 0 }, { x: pw, y: 0 }, { x: pw, y: ph }, { x: 0, y: ph }] : [{ x: -pw, y: 0 }, { x: 0, y: 0 }, { x: 0, y: ph }, { x: -pw, y: ph }];
   const dx = C.x - M.x, dy = C.y - M.y, len = Math.hypot(dx, dy);
@@ -392,31 +407,47 @@ function render() {
   const n = { x: dx / len, y: dy / len }, F = { x: (C.x + M.x) / 2, y: (C.y + M.y) / 2 };
   const sh = Math.min(len * .5, pw * .25);
   const folded = clipPoly(rect, F, n, true), flat = clipPoly(rect, F, n, false);
-  // page revealed underneath
   if (pg.under >= 1 && pg.under <= N && folded.length) {
     cx.save(); path(folded); cx.clip(); drawPage(pg.under, s);
     cx.fillStyle = grad(F, n, sh, [[0, "rgba(0,0,0,.45)"], [1, "rgba(0,0,0,0)"]]); cx.fillRect(-pw, 0, W, ph); cx.restore();
   }
-  // flat part of the page being turned
   if (flat.length) {
     cx.save(); path(flat); cx.clip(); drawPage(pg.cur, s);
     cx.fillStyle = grad(F, { x: -n.x, y: -n.y }, sh * .6, [[0, "rgba(0,0,0,.22)"], [1, "rgba(0,0,0,0)"]]); cx.fillRect(-pw, 0, W, ph); cx.restore();
   }
   if (!folded.length) return;
-  // the bent flap, showing the back of the page
   const refl = P => { const d = (P.x - F.x) * n.x + (P.y - F.y) * n.y; return { x: P.x - 2 * d * n.x, y: P.y - 2 * d * n.y }; };
   const flap = folded.map(refl);
   cx.save(); cx.shadowColor = "rgba(0,0,0,.4)"; cx.shadowBlur = 20; path(flap); cx.fillStyle = "#fff"; cx.fill(); cx.restore();
   cx.save(); path(flap); cx.clip();
   const a = 1 - 2 * n.x * n.x, b = -2 * n.x * n.y, d = 1 - 2 * n.y * n.y, k = 2 * (F.x * n.x + F.y * n.y);
   cx.transform(-a, -b, b, d, k * n.x, k * n.y);
-  drawPage(pg.back, -s); cx.restore();
+  if (pg.paper) drawPage(pg.cur, -s, true); else drawPage(pg.back, -s);
+  cx.restore();
   cx.save(); path(flap); cx.clip();
   cx.fillStyle = grad(F, { x: -n.x, y: -n.y }, len * .5, [[0, "rgba(0,0,0,.16)"], [.3, "rgba(255,255,255,.10)"], [1, "rgba(0,0,0,.05)"]]);
   cx.fillRect(-pw, 0, W, ph); cx.restore();
 }
-function startCurl(s, P, mode) { curl = { s, M: constrain({ ...P }), mode }; cv.style.display = "block"; book.classList.add("curling"); render(); }
-function endCurl() { curl = null; cv.style.display = "none"; book.classList.remove("curling", "dragging"); busy = false; }
+/* book view: s = 1 turns the right page forward, s = -1 turns the left page back */
+function startCurl(s, M, mode) {
+  const t = turned;
+  cv = cvBook; cx = cv.getContext("2d");
+  const pg = s > 0 ? { stat: 2 * t, under: 2 * t + 3, cur: 2 * t + 1, back: 2 * t + 2 } : { stat: 2 * t + 1, under: 2 * t - 2, cur: 2 * t, back: 2 * t - 1 };
+  [pg.stat, pg.under, pg.cur, pg.back].forEach(pimg);
+  curl = { s, pg, M: constrain({ ...M }), mode, from: { x: s * dims().pw, y: dims().ph } };
+  cv.style.display = "block"; book.classList.add("curling"); render();
+}
+/* single view: dir = 1 peels the current page away, dir = -1 lays the previous page back down */
+function startSingleCurl(dir, mode) {
+  const { pw, ph } = dims(), p = cur;
+  cv = cvSingle; cx = cv.getContext("2d");
+  const pg = dir > 0 ? { stat: 0, under: p + 1, cur: p, paper: true } : { stat: 0, under: p, cur: p - 1, paper: true };
+  [pg.under, pg.cur].forEach(pimg);
+  const start = dir > 0 ? { x: pw, y: ph } : { x: -pw, y: ph };
+  curl = { s: 1, single: true, dir, pg, M: start, mode, from: start, target: p + dir };
+  cv.style.display = "block"; single.classList.add("curling"); render();
+}
+function endCurl() { curl = null; cvBook.style.display = cvSingle.style.display = "none"; book.classList.remove("curling", "dragging"); single.classList.remove("curling"); busy = false; }
 function animateTo(target, dur, then) {
   const from = { ...curl.M }, t0 = performance.now(), ph = dims().ph; curl.mode = "anim";
   const step = now => {
@@ -430,66 +461,103 @@ function animateTo(target, dur, then) {
   requestAnimationFrame(step);
 }
 function finishTurn() {
+  if (curl.single) { const p = curl.target; showSingle(p, false); endCurl(); return; }
   const s = curl.s;
   book.classList.add("notrans"); turned += s; zfix(); preload(); book.offsetWidth; book.classList.remove("notrans");
   endCurl(); centre(); cur = turned === 0 ? 1 : 2 * turned; ui();
 }
+/* where the curl's corner is "done" and "at rest" */
+function restPoint() { const { pw, ph } = dims(); return curl.single ? (curl.dir > 0 ? { x: pw, y: ph } : { x: -pw, y: ph }) : { x: curl.s * pw, y: ph }; }
+function donePoint() { const { pw, ph } = dims(); return curl.single ? (curl.dir > 0 ? { x: -pw, y: ph } : { x: pw, y: ph }) : { x: -curl.s * pw, y: ph }; }
+function turnAnimated() { busy = true; const a = curl.M, b = donePoint(); animateTo(b, 260 + 340 * Math.min(1, Math.abs(a.x - b.x) / (2 * dims().pw)), "turn"); }
+/* animated curl for buttons and keys */
+function curlNext() {
+  if (busy || curl) return false;
+  if (singleMode) { if (cur >= N) return true; startSingleCurl(1, "anim"); }
+  else { if (2 * turned + 1 > N) return true; const { pw, ph } = dims(); startCurl(1, { x: pw, y: ph }, "anim"); }
+  turnAnimated(); return true;
+}
+function curlPrev() {
+  if (busy || curl) return false;
+  if (singleMode) { if (cur <= 1) return true; startSingleCurl(-1, "anim"); }
+  else { if (turned <= 0) return true; const { pw, ph } = dims(); startCurl(-1, { x: -pw, y: ph }, "anim"); }
+  turnAnimated(); return true;
+}
+function beginDrag(e, P) {
+  e.preventDefault(); suppressClick = true; curlTouch = e.pointerType !== "mouse";
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+  curl.mode = "drag"; curl.down = { ...P }; curl.anchor = { ...curl.M }; curl.moved = false; book.classList.add("dragging");
+}
+function dragTo(P) {
+  const { pw, ph } = dims(), d = { x: P.x - curl.down.x, y: P.y - curl.down.y };
+  if (Math.hypot(d.x, d.y) > 6) curl.moved = true;
+  if (curl.single && curl.dir < 0) {
+    const span = Math.max(40, pw - curl.down.x);
+    curl.M = constrain({ x: -pw + Math.max(0, d.x) / span * 2 * pw, y: ph + d.y });
+  } else curl.M = constrain({ x: curl.anchor.x + d.x, y: curl.anchor.y + d.y });
+  render();
+}
+function release(cancel) {
+  if (!curl || curl.mode !== "drag") return;
+  const { pw } = dims(); book.classList.remove("dragging");
+  let turn;
+  if (curl.single) turn = curl.dir > 0 ? curl.M.x < pw * .45 : curl.M.x > -pw * .25;
+  else turn = curl.M.x * curl.s < pw * .45;
+  turn = !cancel && (!curl.moved || turn);
+  if (turn) turnAnimated(); else animateTo(restPoint(), 260, "back");
+}
+/* book view pointer handling */
 book.addEventListener("pointerdown", e => {
   if (singleMode || busy || (curl && curl.mode === "anim")) return;
-  const P = toLocal(e), s = cornerSide(P); if (!s) return;
-  e.preventDefault(); suppressClick = true; curlTouch = e.pointerType !== "mouse";
-  try { book.setPointerCapture(e.pointerId); } catch (_) {}
-  if (!curl || curl.s !== s) startCurl(s, P, "drag");
-  curl.mode = "drag"; curl.down = { ...P }; curl.moved = false; book.classList.add("dragging");
-  [-1, 1, 2, 3].forEach(o => pimg(2 * turned + o));
+  const P = toLocal(e, book, 0), s = cornerSide(P) || (e.pointerType !== "mouse" ? pageSide(P) : 0); if (!s) return;
+  if (!curl || curl.s !== s) { if (curl) endCurl(); const { pw, ph } = dims(); startCurl(s, { x: s * pw, y: ph }, "drag"); }
+  const corner = cornerSide(P) === s;
+  beginDrag(e, P);
+  if (corner && e.pointerType === "mouse") { curl.anchor = { ...P }; }
 }, true);
 book.addEventListener("pointermove", e => {
   if (singleMode || busy) return;
-  const P = toLocal(e);
-  if (curl && curl.mode === "drag") {
-    curl.M = constrain(P); if (Math.hypot(P.x - curl.down.x, P.y - curl.down.y) > 6) curl.moved = true; render(); return;
-  }
+  const P = toLocal(e, book, 0);
+  if (curl && curl.mode === "drag") { dragTo(P); return; }
   if (curl && curl.mode === "anim") return;
   const s = e.pointerType === "mouse" ? cornerSide(P) : 0;
   book.classList.toggle("corner", !!s);
   if (s) {
     if (curl && curl.s !== s) endCurl();
-    if (!curl) { const { pw, ph } = dims(); startCurl(s, { x: s * pw, y: ph }, "hover"); [-1, 1, 2, 3].forEach(o => pimg(2 * turned + o)); }
+    if (!curl) { const { pw, ph } = dims(); startCurl(s, { x: s * pw, y: ph }, "hover"); }
     curl.M = constrain(P); render();
-  } else if (curl && curl.mode === "hover") { const { pw, ph } = dims(); animateTo({ x: curl.s * pw, y: ph }, 220, "back"); }
+  } else if (curl && curl.mode === "hover") animateTo(restPoint(), 220, "back");
 });
 book.addEventListener("pointerleave", () => {
   book.classList.remove("corner");
-  if (curl && curl.mode === "hover") { const { pw, ph } = dims(); animateTo({ x: curl.s * pw, y: ph }, 220, "back"); }
+  if (curl && curl.mode === "hover") animateTo(restPoint(), 220, "back");
 });
-function release(cancel) {
-  if (!curl || curl.mode !== "drag") return;
-  const { pw, ph } = dims(), s = curl.s; book.classList.remove("dragging");
-  const turn = !cancel && (!curl.moved || curl.M.x * s < pw * .45);
-  if (turn) { busy = true; animateTo({ x: -s * pw, y: ph }, 260 + 340 * Math.abs(curl.M.x + s * pw) / (2 * pw), "turn"); }
-  else animateTo({ x: s * pw, y: ph }, 260, "back");
-}
 book.addEventListener("pointerup", () => release(false));
 book.addEventListener("pointercancel", () => release(true));
 book.addEventListener("click", e => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; } }, true);
+/* single view pointer handling: drag anywhere; right part turns forward, left part goes back */
+single.addEventListener("pointerdown", e => {
+  if (!singleMode || busy || curl || e.target.closest(".rotbtn")) return;
+  const { pw } = dims(), P = toLocal(e, single, pw / 2);
+  const dir = P.x > pw * .35 ? 1 : -1;
+  if ((dir > 0 && cur >= N) || (dir < 0 && cur <= 1)) return;
+  startSingleCurl(dir, "drag"); beginDrag(e, P);
+});
+single.addEventListener("pointermove", e => { if (curl && curl.single && curl.mode === "drag") dragTo(toLocal(e, single, dims().pw / 2)); });
+single.addEventListener("pointerup", () => { if (curl && curl.single) release(false); });
+single.addEventListener("pointercancel", () => { if (curl && curl.single) release(true); });
 
 /* single page */
 let singleImg = null;
-function showSingle(p, animate) {
+function showSingle(p) {
   if (p === cur && singleImg) return;
-  const fwd = p > cur;
   const el = document.createElement("div"); el.className = "pg";
   el.innerHTML = `<img src="${src(p)}" alt="Page ${p}" data-page="${p}" style="transform:${rotCss(p)}">`;
   el.appendChild(rotButton(p));
-  const old = singleImg;
-  if (animate !== false && old && Math.abs(p - cur) === 1) {
-    busy = true;
-    if (fwd) { single.insertBefore(el, old); old.classList.add("out"); }
-    else { single.appendChild(el); el.classList.add("in"); }
-    setTimeout(() => { if (old) old.remove(); el.classList.remove("in"); busy = false; }, 760);
-  } else { single.innerHTML = ""; single.appendChild(el); }
+  single.querySelectorAll(".pg").forEach(x => x.remove());
+  single.insertBefore(el, cvSingle);
   singleImg = el; cur = p;
-  [p - 1, p + 1, p + 2].forEach(q => { if (q >= 1 && q <= N) new Image().src = src(q); });
+  [p - 1, p + 1, p + 2].forEach(pimg);
   ui();
 }
 
@@ -514,6 +582,7 @@ function ui() {
 
 /* ---------- sizing ---------- */
 function fit() {
+  if (curl) endCurl();
   const r = stage.getBoundingClientRect();
   singleMode = r.width < 760 || r.width < r.height * 0.95;
   app.classList.toggle("mode-single", singleMode);
@@ -632,12 +701,7 @@ stage.addEventListener("touchend", e => {
   if (Math.abs(d) > 40 && Math.abs(d) > Math.abs(o)) d < 0 ? next() : prev();
   tx = null;
 });
-single.addEventListener("click", e => {
-  const r = single.getBoundingClientRect(), a = ((bookRot % 360) + 360) % 360;
-  const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-  const f = a === 0 ? fx : a === 90 ? fy : a === 180 ? 1 - fx : 1 - fy;
-  f < .3 ? prev() : next();
-});
+
 window.addEventListener("resize", () => { clearTimeout(window._rt); window._rt = setTimeout(() => { fit(); if ($("zoom").classList.contains("open")) sizeZoom(); }, 120); });
 setTimeout(() => $("hint").style.opacity = 0, 4000);
 
