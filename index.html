@@ -491,6 +491,9 @@ function beginDrag(e, P) {
 function dragTo(P) {
   const { pw, ph } = dims(), d = { x: P.x - curl.down.x, y: P.y - curl.down.y };
   if (Math.hypot(d.x, d.y) > 6) curl.moved = true;
+  const now = performance.now();
+  if (curl.lastT) curl.vx = .6 * ((P.x - curl.lastX) / Math.max(1, now - curl.lastT)) + .4 * (curl.vx || 0);
+  curl.lastT = now; curl.lastX = P.x;
   if (curl.single && curl.dir < 0) {
     const span = Math.max(40, pw - curl.down.x);
     curl.M = constrain({ x: -pw + Math.max(0, d.x) / span * 2 * pw, y: ph + d.y });
@@ -501,8 +504,9 @@ function release(cancel) {
   if (!curl || curl.mode !== "drag") return;
   const { pw } = dims(); book.classList.remove("dragging");
   let turn;
-  if (curl.single) turn = curl.dir > 0 ? curl.M.x < pw * .45 : curl.M.x > -pw * .25;
-  else turn = curl.M.x * curl.s < pw * .45;
+  const soft = curlTouch ? .75 : .45, flick = curl.vx && Math.abs(curl.vx) > .4;
+  if (curl.single) turn = curl.dir > 0 ? (curl.M.x < pw * soft || (flick && curl.vx < 0)) : (curl.M.x > -pw * (curlTouch ? .7 : .25) || (flick && curl.vx > 0));
+  else turn = curl.M.x * curl.s < pw * soft || (flick && curl.vx * curl.s < 0);
   turn = !cancel && (!curl.moved || turn);
   if (turn) turnAnimated(); else animateTo(restPoint(), 260, "back");
 }
