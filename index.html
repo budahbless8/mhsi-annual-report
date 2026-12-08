@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MHSI Annual Report 2025/26</title>
+<meta name="claude:search" content="An interactive flipbook of the Mine Health and Safety Inspectorate Annual Report 2025/26. Readers turn pages by clicking, swiping or dragging the bottom corners, which bend like paper. It has a contents panel, page thumbnails, full-text search, zoom and a control to rotate the book.">
+<style>
+:root{
+  --bg:#171916; --bar:#20231f; --line:#33372f; --ink:#eceee6; --mute:#9ea394;
+  --gold:#d39a2c; --green:#8aa53a; --pw:400px; --ph:566px; --flip:.75s;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.app{display:flex;flex-direction:column;height:100%}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--bar);border-bottom:1px solid var(--line);z-index:20}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+.brand i{width:10px;height:22px;background:linear-gradient(var(--gold),var(--green));border-radius:2px}
+.brand small{color:var(--mute);font-weight:400}
+.sp{flex:1}
+.ib{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px;border-radius:8px;color:var(--ink)}
+.ib:hover{background:#2c3029}
+.ib.on{background:#2f3428;color:var(--gold)}
+.ib svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.search{position:relative}
+.search input{width:190px;height:34px;border-radius:8px;border:1px solid var(--line);background:#141613;color:var(--ink);padding:0 10px 0 32px;font:inherit}
+.search input:focus{outline:2px solid var(--gold);outline-offset:-1px}
+.search svg{position:absolute;left:9px;top:8px;width:18px;height:18px;stroke:var(--mute);fill:none;stroke-width:1.8}
+
+/* stage */
+.stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 45%,#2a2e26 0%,var(--bg) 70%)}
+.book{position:relative;width:calc(var(--pw)*2);height:var(--ph);perspective:2600px;
+  transition:transform var(--flip) cubic-bezier(.4,.1,.2,1)}
+.book::before{content:"";position:absolute;inset:auto 6% -26px 6%;height:30px;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);pointer-events:none}
+.leaf{position:absolute;top:0;left:50%;width:var(--pw);height:var(--ph);transform-origin:left center;
+  transform-style:preserve-3d;transition:transform var(--flip) cubic-bezier(.45,.05,.25,1);cursor:pointer}
+.leaf.turned{transform:rotateY(-180deg)}
+.leaf.peek:not(.turned){transform:rotateY(-9deg)}
+.leaf.turned.peek{transform:rotateY(-171deg)}
+.curl{position:absolute;left:0;top:0;width:100%;height:100%;z-index:900;display:none;pointer-events:none}
+.book{touch-action:none}
+.book.curling .leaf{visibility:hidden}
+.book.corner .leaf{cursor:grab}
+.book.curling.dragging .leaf,.book.dragging{cursor:grabbing}
+.notrans .leaf,.notrans.book{transition:none!important}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:#fff;overflow:hidden}
+.face img{width:100%;height:100%;display:block;object-fit:cover;user-select:none;-webkit-user-drag:none;transition:transform .35s ease}
+.rotbtn{position:absolute;top:8px;width:34px;height:34px;border-radius:50%;background:rgba(32,35,31,.85);color:#fff;
+  display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .2s;z-index:3}
+.face.front .rotbtn{right:8px}.face.back .rotbtn{left:8px}
+.face:hover .rotbtn,.single .pg:hover .rotbtn{opacity:1}
+.rotbtn:hover{background:var(--gold)}
+.rotbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.face.rotated .hot{display:none}
+@media (hover:none){.rotbtn{opacity:.85}}
+.face.back{transform:rotateY(180deg)}
+.face::after{content:"";position:absolute;inset:0;pointer-events:none}
+.face.front::after{background:linear-gradient(90deg,rgba(0,0,0,.22),rgba(0,0,0,.04) 5%,transparent 12%)}
+.face.back::after{background:linear-gradient(270deg,rgba(0,0,0,.22),rgba(0,0,0,.04) 5%,transparent 12%)}
+.face .shade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity calc(var(--flip)/2)}
+.leaf.flipping .face .shade{opacity:.18}
+.face.blank{background:transparent}
+.hot{position:absolute;left:9%;right:10%;border-radius:4px;cursor:pointer}
+.hot:hover{background:rgba(211,154,44,.18);outline:1px solid rgba(211,154,44,.6)}
+
+/* single page mode */
+.rotor{display:flex;align-items:center;justify-content:center;transition:transform .5s cubic-bezier(.4,.1,.2,1)}
+.single{position:relative;width:var(--pw);height:var(--ph);perspective:2200px;display:none}
+.single .pg{position:absolute;inset:0;background:#fff;transform-origin:left center;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.single .pg img{width:100%;height:100%;display:block;transition:transform .35s ease}
+.single .rotbtn{right:8px}
+.single .pg.out{animation:out var(--flip) ease-in forwards;z-index:2}
+.single .pg.in{animation:in var(--flip) ease-out;z-index:2}
+@keyframes out{to{transform:rotateY(-95deg);filter:brightness(.6)}}
+@keyframes in{from{transform:rotateY(-95deg);filter:brightness(.6)}}
+.mode-single .book{display:none}.mode-single .single{display:block}
+
+.nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;
+  background:rgba(32,35,31,.85);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;z-index:5}
+.nav:hover{border-color:var(--gold);color:var(--gold)}
+.nav:disabled{opacity:.25;cursor:default}
+.nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2}
+.nav.prev{left:16px}.nav.next{right:16px}
+
+/* bottom bar */
+.bottom{display:flex;align-items:center;gap:14px;padding:8px 16px;background:var(--bar);border-top:1px solid var(--line);z-index:20}
+.count{white-space:nowrap;color:var(--mute);min-width:120px}
+.count b{color:var(--ink);font-weight:600}
+input[type=range]{flex:1;accent-color:var(--gold)}
+.goto{width:62px;height:30px;border-radius:6px;border:1px solid var(--line);background:#141613;color:var(--ink);text-align:center;font:inherit}
+
+/* side panel */
+.panel{position:absolute;top:0;bottom:0;left:0;width:300px;background:var(--bar);border-right:1px solid var(--line);
+  transform:translateX(-100%);transition:transform .3s;z-index:15;display:flex;flex-direction:column}
+.panel.open{transform:none}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;padding:12px 0;color:var(--mute);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-color:var(--gold)}
+.pbody{flex:1;overflow:auto;padding:10px}
+.toc a{display:flex;gap:10px;padding:9px 10px;border-radius:8px;color:var(--ink);text-decoration:none;cursor:pointer}
+.toc a:hover{background:#2c3029}
+.toc a span:first-child{color:var(--gold);font-weight:600;min-width:18px}
+.toc a em{margin-left:auto;color:var(--mute);font-style:normal}
+.thumbs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.thumbs button{padding:0;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mute);font-size:12px}
+.thumbs img{width:100%;aspect-ratio:1061/1500;object-fit:cover;border-radius:3px;border:2px solid transparent;background:#333}
+.thumbs button.cur img{border-color:var(--gold)}
+.results a{display:block;padding:9px 10px;border-radius:8px;cursor:pointer;color:var(--ink);text-decoration:none}
+.results a:hover{background:#2c3029}
+.results a b{color:var(--gold)}
+.results small{display:block;color:var(--mute);margin-top:2px}
+.results mark{background:rgba(211,154,44,.35);color:inherit;padding:0 1px;border-radius:2px}
+.empty{color:var(--mute);padding:10px}
+
+/* zoom */
+.zoom{position:fixed;inset:0;background:rgba(10,11,9,.96);z-index:50;display:none;flex-direction:column}
+.zoom.open{display:flex}
+.zbar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.zscroll{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:24px}
+.zpages{display:flex;gap:4px;transform-origin:top center}
+.zpages .zp{background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.5);overflow:hidden;position:relative}
+.zpages img{display:block;width:100%;height:100%}
+.zp img{position:absolute;top:50%;left:50%}
+
+.hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);color:var(--mute);font-size:12px;
+  background:rgba(32,35,31,.85);padding:6px 12px;border-radius:20px;pointer-events:none;transition:opacity .6s}
+
+@media (max-width:760px){
+  .brand small,.hide-sm{display:none}
+  .search input{width:120px}
+  .nav{width:40px;height:40px}.nav.prev{left:6px}.nav.next{right:6px}
+  .panel{width:86%}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <button class="ib" id="menuBtn" title="Contents and pages (T)">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="hide-sm">Contents</span>
+    </button>
+    <div class="brand"><i></i>Annual Report 2025/26 <small>Mine Health and Safety Inspectorate</small></div>
+    <div class="sp"></div>
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      <input id="q" type="search" placeholder="Search report" autocomplete="off">
+    </div>
+    <button class="ib" id="rotBtn" title="Rotate the book (R)"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span class="hide-sm">Rotate</span></button>
+    <button class="ib" id="zoomBtn" title="Zoom (Z)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2M11 8v6M8 11h6"/></svg></button>
+    <a class="ib hide-sm" id="dl" href="report.pdf" download title="Download PDF"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
+    <button class="ib" id="fsBtn" title="Fullscreen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </header>
+
+  <main class="stage" id="stage">
+    <aside class="panel" id="panel">
+      <div class="tabs"><button data-tab="toc" class="on">Contents</button><button data-tab="thumbs">Pages</button><button data-tab="results">Search</button></div>
+      <div class="pbody">
+        <div class="toc" id="toc"></div>
+        <div class="thumbs" id="thumbs" hidden></div>
+        <div class="results" id="results" hidden><div class="empty">Type in the search box to find text in the report.</div></div>
+      </div>
+    </aside>
+    <button class="nav prev" id="prev" title="Previous (←)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="rotor" id="rotor">
+      <div class="book" id="book"></div>
+      <div class="single" id="single"></div>
+    </div>
+    <button class="nav next" id="next" title="Next (→)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <div class="hint" id="hint">Click a page or use the arrow keys to turn</div>
+  </main>
+
+  <footer class="bottom">
+    <div class="count" id="count"></div>
+    <input type="range" id="slider" min="1" max="110" value="1">
+    <input class="goto" id="goto" type="text" inputmode="numeric" title="Go to page">
+  </footer>
+</div>
+
+<div class="zoom" id="zoom">
+  <div class="zbar">
+    <button class="ib" id="zOut" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+    <span id="zLvl" style="min-width:48px;text-align:center">100%</span>
+    <button class="ib" id="zIn" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
+    <span class="sp"></span>
+    <span id="zInfo" style="color:var(--mute)"></span>
+    <span class="sp"></span>
+    <button class="ib" id="zClose" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="zscroll" id="zscroll"><div class="zpages" id="zpages"></div></div>
+</div>
+
+<script src="data.js"></script>
+<script>
+(() => {
+const N = 110, L = Math.ceil(N / 2), RATIO = 1061 / 1500;
+const ROTATED = new Set([15,16,17,22,24,25,26,27,29,31,46,68,103,104,105,106]);
+const SECTIONS = [
+  ["", "Cover", 1], ["", "Table of contents", 3], ["", "Preface", 5],
+  ["1", "Executive summary", 6], ["2", "General information", 11],
+  ["3", "Programme performance", 13], ["4", "State of occupational health", 18],
+  ["5", "State of occupational safety", 57], ["6", "State of mine surveying", 75],
+  ["7", "Training and examinations", 77], ["8", "Regional operations", 80],
+  ["9", "Annexures", 102], ["", "Back cover", 110]
+];
+const src = p => `pages/${String(p).padStart(3, "0")}.jpg`;
+const $ = id => document.getElementById(id);
+const app = $("app"), book = $("book"), single = $("single"), stage = $("stage");
+let turned = 0, cur = 1, singleMode = false, busy = false;
+const ROTICON = '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
+let rot = {};
+try { rot = JSON.parse(localStorage.getItem("mhsi-rot") || "{}"); } catch (e) {}
+const rotOf = p => rot[p] || 0;
+let bookRot = 0; try { bookRot = +(localStorage.getItem("mhsi-bookrot") || 0) || 0; } catch (e) {}
+function rotateBook() {
+  bookRot += 90;
+  try { localStorage.setItem("mhsi-bookrot", bookRot % 360); } catch (e) {}
+  fit();
+}
+function rotCss(p) { const r = rotOf(p); return r % 180 ? `rotate(${r}deg) scale(${RATIO})` : r ? `rotate(${r}deg)` : ""; }
+function applyRot(p) {
+  document.querySelectorAll(`img[data-page="${p}"]`).forEach(im => {
+    im.style.transform = rotCss(p);
+    im.parentElement.classList.toggle("rotated", rotOf(p) !== 0);
+  });
+}
+function rotate(p) {
+  rot[p] = (rotOf(p) + 90) % 360; if (!rot[p]) delete rot[p];
+  try { localStorage.setItem("mhsi-rot", JSON.stringify(rot)); } catch (e) {}
+  applyRot(p);
+}
+function rotButton(p) {
+  const b = document.createElement("button");
+  b.className = "rotbtn"; b.title = "Rotate page " + p; b.innerHTML = ROTICON;
+  b.addEventListener("click", e => { e.stopPropagation(); rotate(p); });
+  return b;
+}
+
+/* ---------- build leaves ---------- */
+const leaves = [];
+function face(p, cls) {
+  const f = document.createElement("div");
+  f.className = "face " + cls + (p > N ? " blank" : "");
+  if (p <= N) {
+    const img = document.createElement("img");
+    img.alt = "Page " + p; img.dataset.src = src(p); img.dataset.page = p; img.draggable = false;
+    img.style.transform = rotCss(p); if (rotOf(p)) f.classList.add("rotated");
+    f.appendChild(img); f.appendChild(rotButton(p));
+    const s = document.createElement("div"); s.className = "shade"; f.appendChild(s);
+    (TOC_HOT[p] || []).forEach(h => {
+      const a = document.createElement("div");
+      a.className = "hot"; a.style.top = h.y + "%"; a.style.height = h.h + "%";
+      a.title = "Go to page " + h.page;
+      a.addEventListener("click", e => { e.stopPropagation(); go(h.page); });
+      f.appendChild(a);
+    });
+  }
+  return f;
+}
+for (let i = 0; i < L; i++) {
+  const leaf = document.createElement("div");
+  leaf.className = "leaf";
+  leaf.appendChild(face(2 * i + 1, "front"));
+  leaf.appendChild(face(2 * i + 2, "back"));
+  leaf.addEventListener("click", () => { if (i < turned) prev(); else next(); });
+  book.appendChild(leaf); leaves.push(leaf);
+}
+
+function load(i) {
+  if (i < 0 || i >= L) return;
+  leaves[i].querySelectorAll("img[data-src]").forEach(im => { im.src = im.dataset.src; im.removeAttribute("data-src"); });
+}
+function zfix() {
+  leaves.forEach((lf, i) => {
+    lf.classList.toggle("turned", i < turned);
+    lf.style.zIndex = i < turned ? i + 1 : L - i + 1;
+  });
+}
+function centre() {
+  const pw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pw"));
+  const shift = turned === 0 ? -pw / 2 : turned >= L ? pw / 2 : 0;
+  book.style.transform = `translateX(${shift}px)`;
+}
+function preload() { for (let i = turned - 3; i <= turned + 3; i++) load(i); }
+
+/* ---------- navigation ---------- */
+function spreadOf(p) { return Math.floor(p / 2); }
+function setTurned(t, animate) {
+  t = Math.max(0, Math.min(L, t));
+  if (t === turned) return;
+  const dir = t > turned ? 1 : -1;
+  if (animate && Math.abs(t - turned) === 1) {
+    const i = dir > 0 ? turned : turned - 1;
+    busy = true; load(i - 1); load(i + 1); load(i + 2);
+    const lf = leaves[i];
+    lf.classList.remove("peek");
+    lf.style.zIndex = 500;
+    lf.classList.add("flipping");
+    lf.classList.toggle("turned", dir > 0);
+    turned = t; centre();
+    setTimeout(() => { lf.classList.remove("flipping"); zfix(); busy = false; }, parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--flip")) * 1000);
+  } else {
+    book.classList.add("notrans");
+    turned = t; zfix(); centre(); preload();
+    book.offsetWidth; book.classList.remove("notrans");
+  }
+  preload();
+}
+function go(p, animate) {
+  if (busy) return;
+  if (curl) endCurl();
+  p = Math.max(1, Math.min(N, p | 0));
+  if (singleMode) { showSingle(p, animate); return; }
+  setTurned(spreadOf(p), animate !== false && Math.abs(spreadOf(p) - turned) === 1);
+  cur = turned === 0 ? 1 : 2 * turned;
+  ui();
+}
+function next() { if (busy) return; singleMode ? go(cur + 1) : go(turned * 2 + 2 > N ? N : turned * 2 + 2); }
+function prev() { if (busy) return; singleMode ? go(cur - 1) : go(turned <= 1 ? 1 : turned * 2 - 2); }
+
+/* ---------- corner curl (drag the bottom corners) ---------- */
+const imgCache = {};
+function pimg(p) { if (p < 1 || p > N) return null; if (!imgCache[p]) { const im = new Image(); im.src = src(p); imgCache[p] = im; } return imgCache[p]; }
+const cv = document.createElement("canvas"); cv.className = "curl"; book.appendChild(cv);
+const cx = cv.getContext("2d");
+let curl = null, suppressClick = false, curlTouch = false;
+function dims() { const cs = getComputedStyle(document.documentElement); return { pw: parseFloat(cs.getPropertyValue("--pw")), ph: parseFloat(cs.getPropertyValue("--ph")) }; }
+function toLocal(e) {
+  const r = book.getBoundingClientRect(), { ph } = dims();
+  const vx = e.clientX - (r.left + r.width / 2), vy = e.clientY - (r.top + r.height / 2), a = -bookRot * Math.PI / 180;
+  return { x: vx * Math.cos(a) - vy * Math.sin(a), y: vx * Math.sin(a) + vy * Math.cos(a) + ph / 2 };
+}
+function cornerSide(P) {
+  const { pw, ph } = dims(), k = Math.max(50, pw * .16);
+  if (P.y < ph - k || P.y > ph + 12) return 0;
+  if (P.x > pw - k && P.x <= pw + 12 && 2 * turned + 1 <= N) return 1;
+  if (P.x < -pw + k && P.x >= -pw - 12 && turned > 0) return -1;
+  return 0;
+}
+function constrain(M) {
+  const { pw, ph } = dims(); let dx = M.x, dy = M.y - ph, d = Math.hypot(dx, dy);
+  if (d > pw) M = { x: dx * pw / d, y: ph + dy * pw / d };
+  const D = Math.hypot(pw, ph); d = Math.hypot(M.x, M.y);
+  if (d > D) M = { x: M.x * D / d, y: M.y * D / d };
+  return M;
+}
+function clipPoly(poly, F, n, pos) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const A = poly[i], B = poly[(i + 1) % poly.length];
+    const da = (A.x - F.x) * n.x + (A.y - F.y) * n.y, db = (B.x - F.x) * n.x + (B.y - F.y) * n.y;
+    const ia = pos ? da > 0 : da <= 0, ib = pos ? db > 0 : db <= 0;
+    if (ia) out.push(A);
+    if (ia !== ib) { const t = da / (da - db); out.push({ x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t }); }
+  }
+  return out;
+}
+function path(poly) { cx.beginPath(); poly.forEach((P, i) => i ? cx.lineTo(P.x, P.y) : cx.moveTo(P.x, P.y)); cx.closePath(); }
+function drawPage(p, side) {
+  if (p < 1 || p > N) return;
+  const { pw, ph } = dims(), x0 = side > 0 ? 0 : -pw, im = pimg(p);
+  cx.fillStyle = "#fff"; cx.fillRect(x0, 0, pw, ph);
+  if (im && im.complete && im.naturalWidth) {
+    const r = rotOf(p); cx.save(); cx.translate(x0 + pw / 2, ph / 2);
+    if (r) { cx.rotate(r * Math.PI / 180); if (r % 180) cx.scale(RATIO, RATIO); }
+    cx.drawImage(im, -pw / 2, -ph / 2, pw, ph); cx.restore();
+  }
+  const g = cx.createLinearGradient(0, 0, side * pw * .12, 0);
+  g.addColorStop(0, "rgba(0,0,0,.22)"); g.addColorStop(.4, "rgba(0,0,0,.04)"); g.addColorStop(1, "rgba(0,0,0,0)");
+  cx.fillStyle = g; cx.fillRect(x0, 0, pw, ph);
+}
+function grad(F, n, dist, stops) {
+  const g = cx.createLinearGradient(F.x, F.y, F.x + n.x * dist, F.y + n.y * dist);
+  stops.forEach(([o, c]) => g.addColorStop(o, c)); return g;
+}
+function render() {
+  if (!curl) return;
+  const { pw, ph } = dims(), dpr = window.devicePixelRatio || 1, W = 2 * pw;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(ph * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(ph * dpr); }
+  cx.setTransform(dpr, 0, 0, dpr, pw * dpr, 0); cx.clearRect(-pw, 0, W, ph);
+  const s = curl.s, M = curl.M, t = turned, C = { x: s * pw, y: ph };
+  const pg = s > 0 ? { stat: 2 * t, under: 2 * t + 3, cur: 2 * t + 1, back: 2 * t + 2 } : { stat: 2 * t + 1, under: 2 * t - 2, cur: 2 * t, back: 2 * t - 1 };
+  drawPage(pg.stat, -s);
+  const rect = s > 0 ? [{ x: 0, y: 0 }, { x: pw, y: 0 }, { x: pw, y: ph }, { x: 0, y: ph }] : [{ x: -pw, y: 0 }, { x: 0, y: 0 }, { x: 0, y: ph }, { x: -pw, y: ph }];
+  const dx = C.x - M.x, dy = C.y - M.y, len = Math.hypot(dx, dy);
+  if (len < 1) { drawPage(pg.cur, s); return; }
+  const n = { x: dx / len, y: dy / len }, F = { x: (C.x + M.x) / 2, y: (C.y + M.y) / 2 };
+  const sh = Math.min(len * .5, pw * .25);
+  const folded = clipPoly(rect, F, n, true), flat = clipPoly(rect, F, n, false);
+  // page revealed underneath
+  if (pg.under >= 1 && pg.under <= N && folded.length) {
+    cx.save(); path(folded); cx.clip(); drawPage(pg.under, s);
+    cx.fillStyle = grad(F, n, sh, [[0, "rgba(0,0,0,.45)"], [1, "rgba(0,0,0,0)"]]); cx.fillRect(-pw, 0, W, ph); cx.restore();
+  }
+  // flat part of the page being turned
+  if (flat.length) {
+    cx.save(); path(flat); cx.clip(); drawPage(pg.cur, s);
+    cx.fillStyle = grad(F, { x: -n.x, y: -n.y }, sh * .6, [[0, "rgba(0,0,0,.22)"], [1, "rgba(0,0,0,0)"]]); cx.fillRect(-pw, 0, W, ph); cx.restore();
+  }
+  if (!folded.length) return;
+  // the bent flap, showing the back of the page
+  const refl = P => { const d = (P.x - F.x) * n.x + (P.y - F.y) * n.y; return { x: P.x - 2 * d * n.x, y: P.y - 2 * d * n.y }; };
+  const flap = folded.map(refl);
+  cx.save(); cx.shadowColor = "rgba(0,0,0,.4)"; cx.shadowBlur = 20; path(flap); cx.fillStyle = "#fff"; cx.fill(); cx.restore();
+  cx.save(); path(flap); cx.clip();
+  const a = 1 - 2 * n.x * n.x, b = -2 * n.x * n.y, d = 1 - 2 * n.y * n.y, k = 2 * (F.x * n.x + F.y * n.y);
+  cx.transform(-a, -b, b, d, k * n.x, k * n.y);
+  drawPage(pg.back, -s); cx.restore();
+  cx.save(); path(flap); cx.clip();
+  cx.fillStyle = grad(F, { x: -n.x, y: -n.y }, len * .5, [[0, "rgba(0,0,0,.16)"], [.3, "rgba(255,255,255,.10)"], [1, "rgba(0,0,0,.05)"]]);
+  cx.fillRect(-pw, 0, W, ph); cx.restore();
+}
+function startCurl(s, P, mode) { curl = { s, M: constrain({ ...P }), mode }; cv.style.display = "block"; book.classList.add("curling"); render(); }
+function endCurl() { curl = null; cv.style.display = "none"; book.classList.remove("curling", "dragging"); busy = false; }
+function animateTo(target, dur, then) {
+  const from = { ...curl.M }, t0 = performance.now(), ph = dims().ph; curl.mode = "anim";
+  const step = now => {
+    if (!curl) return;
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    const lift = then === "turn" ? -Math.sin(Math.PI * e) * ph * .06 : 0;
+    curl.M = constrain({ x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e + lift });
+    render();
+    if (k < 1) requestAnimationFrame(step); else then === "turn" ? finishTurn() : endCurl();
+  };
+  requestAnimationFrame(step);
+}
+function finishTurn() {
+  const s = curl.s;
+  book.classList.add("notrans"); turned += s; zfix(); preload(); book.offsetWidth; book.classList.remove("notrans");
+  endCurl(); centre(); cur = turned === 0 ? 1 : 2 * turned; ui();
+}
+book.addEventListener("pointerdown", e => {
+  if (singleMode || busy || (curl && curl.mode === "anim")) return;
+  const P = toLocal(e), s = cornerSide(P); if (!s) return;
+  e.preventDefault(); suppressClick = true; curlTouch = e.pointerType !== "mouse";
+  try { book.setPointerCapture(e.pointerId); } catch (_) {}
+  if (!curl || curl.s !== s) startCurl(s, P, "drag");
+  curl.mode = "drag"; curl.down = { ...P }; curl.moved = false; book.classList.add("dragging");
+  [-1, 1, 2, 3].forEach(o => pimg(2 * turned + o));
+}, true);
+book.addEventListener("pointermove", e => {
+  if (singleMode || busy) return;
+  const P = toLocal(e);
+  if (curl && curl.mode === "drag") {
+    curl.M = constrain(P); if (Math.hypot(P.x - curl.down.x, P.y - curl.down.y) > 6) curl.moved = true; render(); return;
+  }
+  if (curl && curl.mode === "anim") return;
+  const s = e.pointerType === "mouse" ? cornerSide(P) : 0;
+  book.classList.toggle("corner", !!s);
+  if (s) {
+    if (curl && curl.s !== s) endCurl();
+    if (!curl) { const { pw, ph } = dims(); startCurl(s, { x: s * pw, y: ph }, "hover"); [-1, 1, 2, 3].forEach(o => pimg(2 * turned + o)); }
+    curl.M = constrain(P); render();
+  } else if (curl && curl.mode === "hover") { const { pw, ph } = dims(); animateTo({ x: curl.s * pw, y: ph }, 220, "back"); }
+});
+book.addEventListener("pointerleave", () => {
+  book.classList.remove("corner");
+  if (curl && curl.mode === "hover") { const { pw, ph } = dims(); animateTo({ x: curl.s * pw, y: ph }, 220, "back"); }
+});
+function release(cancel) {
+  if (!curl || curl.mode !== "drag") return;
+  const { pw, ph } = dims(), s = curl.s; book.classList.remove("dragging");
+  const turn = !cancel && (!curl.moved || curl.M.x * s < pw * .45);
+  if (turn) { busy = true; animateTo({ x: -s * pw, y: ph }, 260 + 340 * Math.abs(curl.M.x + s * pw) / (2 * pw), "turn"); }
+  else animateTo({ x: s * pw, y: ph }, 260, "back");
+}
+book.addEventListener("pointerup", () => release(false));
+book.addEventListener("pointercancel", () => release(true));
+book.addEventListener("click", e => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; } }, true);
+
+/* single page */
+let singleImg = null;
+function showSingle(p, animate) {
+  if (p === cur && singleImg) return;
+  const fwd = p > cur;
+  const el = document.createElement("div"); el.className = "pg";
+  el.innerHTML = `<img src="${src(p)}" alt="Page ${p}" data-page="${p}" style="transform:${rotCss(p)}">`;
+  el.appendChild(rotButton(p));
+  const old = singleImg;
+  if (animate !== false && old && Math.abs(p - cur) === 1) {
+    busy = true;
+    if (fwd) { single.insertBefore(el, old); old.classList.add("out"); }
+    else { single.appendChild(el); el.classList.add("in"); }
+    setTimeout(() => { if (old) old.remove(); el.classList.remove("in"); busy = false; }, 760);
+  } else { single.innerHTML = ""; single.appendChild(el); }
+  singleImg = el; cur = p;
+  [p - 1, p + 1, p + 2].forEach(q => { if (q >= 1 && q <= N) new Image().src = src(q); });
+  ui();
+}
+
+/* ---------- UI ---------- */
+function visiblePages() {
+  if (singleMode) return [cur];
+  const a = [];
+  if (turned > 0) a.push(2 * turned);
+  if (2 * turned + 1 <= N) a.push(2 * turned + 1);
+  return a;
+}
+function ui() {
+  const v = visiblePages();
+  $("count").innerHTML = (v.length > 1 ? "Pages " : "Page ") + "<b>" + v.join("–") + "</b> / " + N;
+  $("slider").value = v[0];
+  $("goto").value = ""; $("goto").placeholder = v[0];
+  $("prev").disabled = v[0] <= 1;
+  $("next").disabled = v[v.length - 1] >= N;
+  document.querySelectorAll(".thumbs button").forEach(b => b.classList.toggle("cur", v.includes(+b.dataset.p)));
+  try { history.replaceState(null, "", "#page-" + v[0]); } catch (e) {}
+}
+
+/* ---------- sizing ---------- */
+function fit() {
+  const r = stage.getBoundingClientRect();
+  singleMode = r.width < 760 || r.width < r.height * 0.95;
+  app.classList.toggle("mode-single", singleMode);
+  const padX = singleMode ? 100 : 140, padY = 60;
+  const pages = singleMode ? 1 : 2;
+  $("rotor").style.transform = `rotate(${bookRot}deg)`;
+  const side = (bookRot / 90) % 2 === 1;
+  const aw = r.width - (side ? padY : padX), ah = r.height - (side ? padX : padY);
+  let pw = side ? Math.min(ah / pages, aw * RATIO) : Math.min(aw / pages, ah * RATIO);
+  pw = Math.max(140, Math.floor(pw));
+  document.documentElement.style.setProperty("--pw", pw + "px");
+  document.documentElement.style.setProperty("--ph", Math.round(pw / RATIO) + "px");
+  if (singleMode) { const p = cur; singleImg = null; cur = 0; showSingle(p, false); }
+  else { const t = spreadOf(cur); book.classList.add("notrans"); turned = t; zfix(); centre(); preload(); book.offsetWidth; book.classList.remove("notrans"); ui(); }
+}
+
+/* ---------- panel ---------- */
+$("toc").innerHTML = SECTIONS.map(s => `<a data-p="${s[2]}"><span>${s[0]}</span><span>${s[1]}</span><em>${s[2]}</em></a>`).join("");
+$("thumbs").innerHTML = Array.from({ length: N }, (_, i) => `<button data-p="${i + 1}"><img loading="lazy" src="thumbs/${String(i + 1).padStart(3, "0")}.jpg" alt=""><span>${i + 1}</span></button>`).join("");
+$("panel").addEventListener("click", e => {
+  const t = e.target.closest("[data-p]"); if (t) { go(+t.dataset.p); if (stage.clientWidth < 900) togglePanel(false); }
+  const tab = e.target.closest("[data-tab]"); if (tab) showTab(tab.dataset.tab);
+});
+function showTab(name) {
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  ["toc", "thumbs", "results"].forEach(n => $(n).hidden = n !== name);
+}
+function togglePanel(open) {
+  const p = $("panel"); open = open ?? !p.classList.contains("open");
+  p.classList.toggle("open", open); $("menuBtn").classList.toggle("on", open);
+}
+$("menuBtn").onclick = () => togglePanel();
+
+/* ---------- search ---------- */
+const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+let st;
+$("q").addEventListener("input", () => { clearTimeout(st); st = setTimeout(search, 180); });
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") { const a = $("results").querySelector("a"); if (a) a.click(); } e.stopPropagation(); });
+function search() {
+  const q = $("q").value.trim();
+  togglePanel(true); showTab("results");
+  if (q.length < 2) { $("results").innerHTML = '<div class="empty">Type at least two letters.</div>'; return; }
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  const out = []; let total = 0;
+  PAGE_TEXT.forEach((t, i) => {
+    const m = t.match(re); if (!m) return;
+    total += m.length;
+    const k = t.search(re), s = Math.max(0, k - 50);
+    const snip = (s ? "…" : "") + esc(t.slice(s, k + q.length + 70)).replace(re, x => `<mark>${x}</mark>`) + "…";
+    out.push(`<a data-p="${i + 1}"><b>Page ${i + 1}</b> <span style="color:var(--mute)">· ${m.length} match${m.length > 1 ? "es" : ""}</span><small>${snip}</small></a>`);
+  });
+  $("results").innerHTML = out.length ? `<div class="empty">${total} matches on ${out.length} pages</div>` + out.join("") : '<div class="empty">No matches.</div>';
+}
+
+/* ---------- zoom ---------- */
+let zl = 1;
+function openZoom() {
+  const v = visiblePages();
+  $("zpages").innerHTML = v.map(p => `<div class="zp${(rotOf(p) + bookRot) % 180 ? " rot" : ""}" data-p="${p}"><img src="${src(p)}" alt="Page ${p}"></div>`).join("");
+  $("zInfo").textContent = (v.length > 1 ? "Pages " : "Page ") + v.join("–") + (v.some(p => ROTATED.has(p) && !((rotOf(p) + bookRot) % 180)) ? " · tip: press R to turn sideways tables upright" : "");
+  zl = 1; $("zoom").classList.add("open"); sizeZoom();
+}
+function sizeZoom() {
+  const v = [...$("zpages").children], W = $("zscroll").clientWidth - 48, H = $("zscroll").clientHeight - 48;
+  const units = v.reduce((a, el) => a + (el.classList.contains("rot") ? 1 / RATIO : RATIO), 0);
+  const base = Math.min(H, W / units) * zl;
+  v.forEach(el => {
+    const rot = el.classList.contains("rot");
+    const w = rot ? base / RATIO : base * RATIO, h = base;
+    el.style.width = w + "px"; el.style.height = h + "px";
+    const img = el.querySelector("img"), deg = rotOf(+el.dataset.p) + bookRot;
+    img.style.width = (rot ? h : w) + "px"; img.style.height = (rot ? w : h) + "px";
+    img.style.transform = `translate(-50%,-50%) rotate(${deg}deg)`;
+  });
+  $("zLvl").textContent = Math.round(zl * 100) + "%";
+}
+$("zoomBtn").onclick = openZoom;
+function rotateVisible() {
+  const zOpen = $("zoom").classList.contains("open");
+  rotateBook();
+  if (zOpen) openZoomKeep();
+}
+function openZoomKeep() { const z = zl; openZoom(); zl = z; sizeZoom(); }
+$("rotBtn").onclick = rotateVisible;
+$("zIn").onclick = () => { zl = Math.min(4, zl + .25); sizeZoom(); };
+$("zOut").onclick = () => { zl = Math.max(.5, zl - .25); sizeZoom(); };
+$("zClose").onclick = () => $("zoom").classList.remove("open");
+
+/* ---------- controls ---------- */
+$("next").onclick = next; $("prev").onclick = prev;
+$("slider").addEventListener("change", e => go(+e.target.value));
+$("slider").addEventListener("input", e => $("count").innerHTML = "Page <b>" + e.target.value + "</b> / " + N);
+$("goto").addEventListener("keydown", e => { if (e.key === "Enter") { go(+e.target.value); e.target.blur(); } e.stopPropagation(); });
+$("fsBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
+document.addEventListener("keydown", e => {
+  const zOpen = $("zoom").classList.contains("open");
+  if (e.key === "Escape") { if (zOpen) $("zoom").classList.remove("open"); else togglePanel(false); return; }
+  if (e.key === "r" || e.key === "R") { rotateVisible(); return; }
+  if (zOpen) { if (e.key === "+" || e.key === "=") $("zIn").click(); if (e.key === "-") $("zOut").click(); return; }
+  if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") { e.preventDefault(); next(); }
+  else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev(); }
+  else if (e.key === "Home") go(1); else if (e.key === "End") go(N);
+  else if (e.key === "z" || e.key === "Z") openZoom();
+  else if (e.key === "f" || e.key === "F") $("fsBtn").click();
+  else if (e.key === "t" || e.key === "T") togglePanel();
+});
+let tx = null, ty = null;
+stage.addEventListener("touchstart", e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+stage.addEventListener("touchend", e => {
+  if (curlTouch) { curlTouch = false; tx = null; return; }
+  if (tx === null) return;
+  const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+  const a = ((bookRot % 360) + 360) % 360;
+  const d = a === 0 ? dx : a === 90 ? dy : a === 180 ? -dx : -dy;
+  const o = a % 180 ? dx : dy;
+  if (Math.abs(d) > 40 && Math.abs(d) > Math.abs(o)) d < 0 ? next() : prev();
+  tx = null;
+});
+single.addEventListener("click", e => {
+  const r = single.getBoundingClientRect(), a = ((bookRot % 360) + 360) % 360;
+  const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+  const f = a === 0 ? fx : a === 90 ? fy : a === 180 ? 1 - fx : 1 - fy;
+  f < .3 ? prev() : next();
+});
+window.addEventListener("resize", () => { clearTimeout(window._rt); window._rt = setTimeout(() => { fit(); if ($("zoom").classList.contains("open")) sizeZoom(); }, 120); });
+setTimeout(() => $("hint").style.opacity = 0, 4000);
+
+/* ---------- start ---------- */
+const m = location.hash.match(/(?:page-|p=)(\d+)/);
+cur = m ? Math.max(1, Math.min(N, +m[1])) : 1;
+zfix(); fit();
+})();
+</script>
+</body>
+</html>
