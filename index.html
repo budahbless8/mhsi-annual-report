@@ -11,6 +11,7 @@
   --gold:#d39a2c; --green:#8aa53a; --pw:400px; --ph:566px; --flip:.75s;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
   font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -126,7 +127,9 @@ input[type=range]{flex:1;accent-color:var(--gold)}
 /* zoom */
 .zoom{position:fixed;inset:0;background:rgba(10,11,9,.96);z-index:50;display:none;flex-direction:column}
 .zoom.open{display:flex}
-.zbar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.zbar{display:flex;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line)}
+#zInfo{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:600px){.zbar{gap:2px;padding-inline:8px}.zbar .sp{flex:0 0 8px}#zInfo{flex:1;font-size:13px}}
 .zscroll{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:24px}
 .zpages{display:flex;gap:4px;transform-origin:top center}
 .zpages .zp{background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.5);overflow:hidden;position:relative}
@@ -228,8 +231,9 @@ input[type=range]{flex:1;accent-color:var(--gold)}
     <button class="ib" id="zOut" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
     <span id="zLvl" style="min-width:48px;text-align:center">100%</span>
     <button class="ib" id="zIn" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
+    <button class="ib" id="zRot" title="Rotate (R)"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
     <span class="sp"></span>
-    <span id="zInfo" style="color:var(--mute)"></span>
+    <span id="zInfo"></span>
     <span class="sp"></span>
     <button class="ib" id="zClose" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
@@ -685,7 +689,7 @@ let zl = 1;
 function openZoom() {
   const v = visiblePages();
   $("zpages").innerHTML = v.map(p => `<div class="zp${(rotOf(p) + bookRot) % 180 ? " rot" : ""}" data-p="${p}"><img src="${src(p)}" alt="Page ${p}"></div>`).join("");
-  $("zInfo").textContent = (v.length > 1 ? "Pages " : "Page ") + v.join("–") + (v.some(p => ROTATED.has(p) && !((rotOf(p) + bookRot) % 180)) ? " · tip: press R to turn sideways tables upright" : "");
+  $("zInfo").textContent = (v.length > 1 ? "Pages " : "Page ") + v.join("–") + (v.some(p => ROTATED.has(p) && !((rotOf(p) + bookRot) % 180)) ? (matchMedia("(pointer:coarse)").matches ? " · tap rotate to read upright" : " · press R to read upright") : "");
   zl = 1; $("zoom").classList.add("open"); sizeZoom();
 }
 function sizeZoom() {
@@ -709,7 +713,7 @@ function rotateVisible() {
   if (zOpen) openZoomKeep();
 }
 function openZoomKeep() { const z = zl; openZoom(); zl = z; sizeZoom(); }
-$("rotBtn").onclick = rotateVisible;
+$("rotBtn").onclick = rotateVisible; $("zRot").onclick = rotateVisible;
 $("zIn").onclick = () => { zl = Math.min(4, zl + .25); sizeZoom(); };
 $("zOut").onclick = () => { zl = Math.max(.5, zl - .25); sizeZoom(); };
 $("zClose").onclick = () => $("zoom").classList.remove("open");
